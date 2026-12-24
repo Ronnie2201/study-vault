@@ -9,6 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ..database import Base
 
 if TYPE_CHECKING:
+    from app.models.library_pdf import LibraryPDF
+    from app.models.personal_pdf import PersonalPDF
     from app.models.subject import Subject
 
 
@@ -19,6 +21,13 @@ class Note(Base):
     subject_id: Mapped[int] = mapped_column(
         ForeignKey("subjects.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    library_pdf_id: Mapped[str | None] = mapped_column(
+        ForeignKey("library_pdfs.id", ondelete="SET NULL"), index=True
+    )
+    personal_pdf_id: Mapped[int | None] = mapped_column(
+        ForeignKey("personal_pdfs.id", ondelete="SET NULL"), index=True
+    )
+    page_number: Mapped[int | None] = mapped_column()
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     content: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -33,3 +42,5 @@ class Note(Base):
 
     # Relationships
     subject: Mapped[Subject] = relationship(back_populates="notes")
+    library_pdf: Mapped[LibraryPDF | None] = relationship(back_populates="notes")
+    personal_pdf: Mapped[PersonalPDF | None] = relationship(back_populates="notes")

@@ -9,8 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ..database import Base
 
 if TYPE_CHECKING:
+    from app.models.attachment import Attachment
     from app.models.deadline import Deadline
+    from app.models.library_pdf import LibraryPDF
     from app.models.note import Note
+    from app.models.personal_pdf import PersonalPDF
     from app.models.user import User
 
 
@@ -35,4 +38,13 @@ class Subject(Base):
     )
     deadlines: Mapped[list[Deadline]] = relationship(
         back_populates="subject", cascade="all, delete-orphan"
+    )
+    attachments: Mapped[list[Attachment]] = relationship(
+        back_populates="subject", cascade="all, delete-orphan"
+    )
+    library_pdfs: Mapped[list[LibraryPDF]] = relationship(
+        secondary="library_pdf_subjects", back_populates="subjects"
+    )
+    personal_pdfs: Mapped[list[PersonalPDF]] = relationship(
+        foreign_keys="PersonalPDF.subject_id", back_populates="subject"
     )

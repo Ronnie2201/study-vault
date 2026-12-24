@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Note, Subject, User
+from ..models import LibraryPDF, Note, PersonalPDF, Subject, User
 from ..pagination import PaginationParams, paginate
 from ..schemas import (
     NoteCreate,
@@ -14,6 +14,37 @@ from ..schemas import (
 from .subjects import get_user_subject_or_404
 
 router = APIRouter(tags=["notes"])
+
+
+def validate_note_pdf_source(
+    subject: Subject,
+    library_pdf_id: str | None,
+    personal_pdf_id: int | None,
+    user: User,
+    db: Session,
+) -> None:
+    if library_pdf_id is not None:
+        pdf = db.get(LibraryPDF, library_pdf_id)
+        if pdf is None or all(linked.id != subject.id for linked in pdf.subjects):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="PDF is not linked to this subject",
+            )
+    if personal_pdf_id is not None:
+        pdf = (
+            db.query(PersonalPDF)
+            .filter(
+                PersonalPDF.id == personal_pdf_id,
+                PersonalPDF.user_id == user.id,
+                PersonalPDF.subject_id == subject.id,
+            )
+            .first()
+        )
+        if pdf is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="PDF not found in this subject",
+            )
 
 
 def get_user_note_or_404(
@@ -66,11 +97,21 @@ async def create_note(
 ):
     """Create a new note within a subject."""
     subject = get_user_subject_or_404(subject_id, current_user, db)
+    validate_note_pdf_source(
+        subject,
+        note_data.library_pdf_id,
+        note_data.personal_pdf_id,
+        current_user,
+        db,
+    )
 
     new_note = Note(
         subject_id=subject.id,
         title=note_data.title,
         content=note_data.content,
+        library_pdf_id=note_data.library_pdf_id,
+        personal_pdf_id=note_data.personal_pdf_id,
+        page_number=note_data.page_number,
     )
     db.add(new_note)
     db.commit()

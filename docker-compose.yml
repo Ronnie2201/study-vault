@@ -2,15 +2,15 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: studyuser
-      POSTGRES_PASSWORD: studypass
-      POSTGRES_DB: studyvault
-    ports: 
+      POSTGRES_USER: ${POSTGRES_USER:-studyuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-studypass}
+      POSTGRES_DB: ${POSTGRES_DB:-studyvault}
+    ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U studyuser -d studyvault"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-studyuser} -d ${POSTGRES_DB:-studyvault}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -19,17 +19,72 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      network: host
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://studyuser:studypass@db:5432/studyvault
+      DATABASE_URL: ${DATABASE_URL:-postgresql://studyuser:studypass@db:5432/studyvault}
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000, http://10.1.2.77:3000}
+      UPLOADS_DIRECTORY: /app/uploads
+      SHARED_PDFS_DIRECTORY: /app/shared_pdfs
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-${S3_BUCKET:-}}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-auto}
     depends_on:
       db:
         condition: service_healthy
-    volumes: 
-      - ./backend/app:/app/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./backend:/app
+      - uploads_data:/app/uploads
+      - ./ALLSUBJECTS:/app/shared_pdfs:ro
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://10.1.2.77:8000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    profiles: ["observability"]
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-studyvault-local-only}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana:/etc/grafana/provisioning:ro
 
 volumes:
   postgres_data:
+  uploads_data:
+  grafana_data:

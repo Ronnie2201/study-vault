@@ -56,13 +56,19 @@ async def test_register_user(app):
                 "email": "test@example.com",
                 "password": "TestPass123",
                 "full_name": "Test User",
+                "fields_of_study": ["Mathematics", "Computer Science"],
             },
         )
 
         assert response.status_code == 201
         data = response.json()
         assert "access_token" in data
+        assert "studyvault_refresh=" in response.headers["set-cookie"]
         assert data["user"]["email"] == "test@example.com"
+        assert data["user"]["fields_of_study"] == [
+            "Mathematics",
+            "Computer Science",
+        ]
         assert "hashed_password" not in data["user"]  # Never expose password hash
 
 
@@ -91,6 +97,61 @@ async def test_login_user(app, test_db):
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
+        assert "studyvault_refresh=" in response.headers["set-cookie"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_session_issues_new_access_token(app, test_db):
+    user = User(
+        email="refresh@example.com",
+        hashed_password=hash_password("TestPass123"),
+        full_name="Refresh Test",
+    )
+    test_db.add(user)
+    test_db.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_response = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "refresh@example.com", "password": "TestPass123"},
+        )
+        assert login_response.status_code == 200
+
+        refresh_response = await client.post("/api/v1/auth/refresh")
+
+        assert refresh_response.status_code == 200
+        renewed_token = refresh_response.json()["access_token"]
+        assert renewed_token
+        profile_response = await client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {renewed_token}"},
+        )
+        assert profile_response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_refresh_session(app, test_db):
+    user = User(
+        email="logout@example.com",
+        hashed_password=hash_password("TestPass123"),
+        full_name="Logout Test",
+    )
+    test_db.add(user)
+    test_db.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        await client.post(
+            "/api/v1/auth/login",
+            data={"username": "logout@example.com", "password": "TestPass123"},
+        )
+
+        logout_response = await client.post("/api/v1/auth/logout")
+        refresh_response = await client.post("/api/v1/auth/refresh")
+
+    assert logout_response.status_code == 204
+    assert refresh_response.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -158,3 +219,70 @@ async def test_unauthorized_access(app):
         response = await client.get("/api/v1/auth/me")
 
         assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_update_current_user_profile(app, test_db):
+    user = User(
+        email="profile@example.com",
+        hashed_password=hash_password("TestPass123"),
+        full_name="Old Name",
+    )
+    test_db.add(user)
+    test_db.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_response = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "profile@example.com", "password": "TestPass123"},
+        )
+        token = login_response.json()["access_token"]
+        response = await client.patch(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "full_name": "New Name",
+                "fields_of_study": ["Mathematics", "Computer Science"],
+                "study_level": "undergraduate",
+                "study_year": 2,
+                "institution": "Example University",
+                "interests": ["AI", "software testing", "AI"],
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "New Name"
+    assert response.json()["fields_of_study"] == [
+        "Mathematics",
+        "Computer Science",
+    ]
+    assert response.json()["study_year"] == 2
+    assert response.json()["institution"] == "Example University"
+    assert response.json()["interests"] == ["AI", "software testing"]
+
+
+@pytest.mark.asyncio
+async def test_update_current_user_rejects_null_name(app, test_db):
+    user = User(
+        email="null-profile@example.com",
+        hashed_password=hash_password("TestPass123"),
+        full_name="Old Name",
+    )
+    test_db.add(user)
+    test_db.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_response = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "null-profile@example.com", "password": "TestPass123"},
+        )
+        token = login_response.json()["access_token"]
+        response = await client.patch(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"full_name": None},
+        )
+
+    assert response.status_code == 422

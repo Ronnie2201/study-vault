@@ -43,9 +43,44 @@ jobs:
           cd backend
           ruff check .
       
+      - name: Validate database migrations
+        env:
+          DATABASE_URL: postgresql://studyuser:studypass@localhost:5432/studyvault_test
+        run: |
+          cd backend
+          alembic upgrade head
+
       - name: Run tests
         env:
           DATABASE_URL: postgresql://studyuser:studypass@localhost:5432/studyvault_test
         run: |
           cd backend
           pytest -v
+
+  frontend-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint and type-check
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Audit production dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build

@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 
 import bcrypt
@@ -58,3 +60,15 @@ def decode_access_token(token: str) -> dict | None:
         return payload
     except JWTError:
         return None
+
+
+def create_refresh_token() -> tuple[str, str]:
+    """Create an opaque refresh token and its SHA-256 digest for database storage."""
+    token = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    return token, digest
+
+
+def hash_refresh_token(token: str) -> str:
+    """Hash a presented refresh token before looking it up in the database."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

@@ -5,6 +5,11 @@ __pycache__/
 .env
 venv/
 .venv/
+backend/uploads/
+ALLSUBJECTS/
+frontend/.env.local
+frontend/.env.*.local
+*.tsbuildinfo
 
 # Node
 node_modules/

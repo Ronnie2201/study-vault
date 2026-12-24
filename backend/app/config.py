@@ -1,4 +1,7 @@
-from pydantic_settings import BaseSettings
+from pathlib import Path
+
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -11,14 +14,34 @@ class Settings(BaseSettings):
     app_name: str = "StudyVault API"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
+    cors_origins: str = "http://localhost:3000"
 
     # Security
-    secret_key: str = "studyvaultv12345"
+    secret_key: str = "dev-only-change-me"
     access_token_expire_minutes: int = 30
+    refresh_token_expire_days: int = 30
+    refresh_cookie_secure: bool = False
+    uploads_directory: str = "uploads"
+    shared_pdfs_directory: str = str(
+        Path(__file__).resolve().parents[2] / "ALLSUBJECTS"
+    )
+    max_upload_size_bytes: int = 20 * 1024 * 1024
+    sentry_dsn: str | None = None
+    sentry_traces_sample_rate: float = 0.1
+    s3_bucket_name: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("S3_BUCKET_NAME", "S3_BUCKET", "s3_bucket_name"),
+    )
+    s3_endpoint_url: str | None = None
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: str | None = None
+    aws_region: str = "auto"
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+        extra="ignore",
+    )
 
 
 settings = Settings()

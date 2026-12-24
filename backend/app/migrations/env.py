@@ -7,6 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
+import app.models  # noqa: F401
 from app.config import settings
 from app.database import Base
 
@@ -15,7 +16,11 @@ from app.database import Base
 config = context.config
 
 # Use our application settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Escape percent signs for ConfigParser; it unescapes them when reading the option.
+config.set_main_option(
+    "sqlalchemy.url",
+    settings.database_url.replace("%", "%%"),
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
