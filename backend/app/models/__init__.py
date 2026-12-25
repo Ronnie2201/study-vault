@@ -3,6 +3,7 @@ from .auth_session import AuthSession
 from .deadline import Deadline, DeadlineType
 from .library_pdf import LibraryPDF
 from .note import Note
+from .password_reset_token import PasswordResetToken
 from .pdf_reading_progress import PDFReadingProgress
 from .personal_pdf import PersonalPDF
 from .subject import Subject
@@ -19,4 +20,5 @@ __all__ = [
     "LibraryPDF",
     "PersonalPDF",
     "PDFReadingProgress",
+    "PasswordResetToken",
 ]

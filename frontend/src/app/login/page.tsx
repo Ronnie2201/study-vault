@@ -71,6 +71,11 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
+          <p className="-mt-2 text-right text-sm">
+            <Link href="/forgot-password" className="font-semibold text-forest">
+              Forgot password?
+            </Link>
+          </p>
           {error && <p role="alert" className="error-message">{error}</p>}
           <button className="button-primary w-full" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
         </form>

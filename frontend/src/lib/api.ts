@@ -144,6 +144,18 @@ export async function login(email: string, password: string) {
   });
 }
 
+export const requestPasswordReset = (email: string) =>
+  request<{ message: string }>("/auth/password-reset/request", undefined, {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+
+export const confirmPasswordReset = (token: string, newPassword: string) =>
+  request<{ message: string }>("/auth/password-reset/confirm", undefined, {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+
 export async function logout() {
   return request<void>("/auth/logout", undefined, { method: "POST" });
 }

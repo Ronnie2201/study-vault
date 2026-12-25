@@ -43,6 +43,14 @@ def normalize_interests(value: list[str] | None) -> list[str]:
     return normalized
 
 
+def _validate_password_strength(value: str) -> str:
+    if not any(char.isdigit() for char in value):
+        raise ValueError("Password must contain at least one digit")
+    if not any(char.isupper() for char in value):
+        raise ValueError("Password must contain at least one uppercase letter")
+    return value
+
+
 class UserCreate(BaseModel):
     """Schema for user registration."""
 
@@ -58,11 +66,7 @@ class UserCreate(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
-        if not any(char.isdigit() for char in v):
-            raise ValueError("Password must contain at least one digit")
-        if not any(char.isupper() for char in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        return v
+        return _validate_password_strength(v)
 
     @field_validator("fields_of_study")
     @classmethod
@@ -83,6 +87,24 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=8, max_length=72)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class UserResponse(BaseModel):

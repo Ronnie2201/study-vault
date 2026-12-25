@@ -72,3 +72,13 @@ def create_refresh_token() -> tuple[str, str]:
 def hash_refresh_token(token: str) -> str:
     """Hash a presented refresh token before looking it up in the database."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def create_password_reset_token() -> tuple[str, str]:
+    """Create a one-time reset token and its SHA-256 digest."""
+    return create_refresh_token()
+
+
+def hash_password_reset_token(token: str) -> str:
+    """Hash a presented reset token before looking it up in the database."""
+    return hash_refresh_token(token)

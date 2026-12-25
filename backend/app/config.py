@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     aws_access_key_id: str | None = None
     aws_secret_access_key: str | None = None
     aws_region: str = "auto"
+    frontend_url: str = "http://localhost:3000"
+    password_reset_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

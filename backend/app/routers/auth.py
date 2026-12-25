@@ -1,22 +1,38 @@
+import logging
+import smtplib
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import AuthSession, User
-from ..schemas import Token, UserCreate, UserResponse, UserUpdate
+from ..mailer import send_password_reset_email
+from ..models import AuthSession, PasswordResetToken, User
+from ..schemas import (
+    MessageResponse,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    Token,
+    UserCreate,
+    UserResponse,
+    UserUpdate,
+)
 from ..security import (
     create_access_token,
+    create_password_reset_token,
     create_refresh_token,
     hash_password,
+    hash_password_reset_token,
     hash_refresh_token,
     verify_password,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["authentication"])
 REFRESH_COOKIE_NAME = "studyvault_refresh"
 REFRESH_COOKIE_PATH = f"{settings.api_v1_prefix}/auth"
@@ -190,6 +206,116 @@ async def logout(
     _clear_refresh_cookie(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+@router.post("/password-reset/request", response_model=MessageResponse)
+async def request_password_reset(
+    request_data: PasswordResetRequest,
+    db: Session = Depends(get_db),
+):
+    """Email a short-lived reset link without revealing whether an account exists."""
+    if not all(
+        (
+            settings.smtp_host,
+            settings.smtp_username,
+            settings.smtp_password,
+            settings.smtp_from_email,
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset email is not configured.",
+        )
+
+    generic_response = MessageResponse(
+        message=(
+            "If an account exists for that email, a password reset link "
+            "will be sent."
+        )
+    )
+    user = db.query(User).filter(User.email == request_data.email).first()
+    if user is None:
+        return generic_response
+
+    token, token_hash = create_password_reset_token()
+    expires_at = datetime.now(UTC) + timedelta(
+        minutes=settings.password_reset_token_expire_minutes
+    )
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id
+    ).delete(synchronize_session=False)
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=expires_at,
+        )
+    )
+    db.commit()
+
+    reset_url = (
+        f"{settings.frontend_url.rstrip('/')}/reset-password?"
+        f"{urlencode({'token': token})}"
+    )
+    try:
+        await run_in_threadpool(send_password_reset_email, user.email, reset_url)
+    except (smtplib.SMTPException, OSError):
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.token_hash == token_hash
+        ).delete(synchronize_session=False)
+        db.commit()
+        logger.exception("Password reset email delivery failed")
+
+    return generic_response
+
+
+@router.post("/password-reset/confirm", response_model=MessageResponse)
+async def confirm_password_reset(
+    reset_data: PasswordResetConfirm,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Consume a valid reset link, update the password, and revoke refresh sessions."""
+    reset_token = (
+        db.query(PasswordResetToken)
+        .filter(
+            PasswordResetToken.token_hash
+            == hash_password_reset_token(reset_data.token)
+        )
+        .with_for_update()
+        .first()
+    )
+    invalid_link = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="This password reset link is invalid or expired.",
+    )
+    if reset_token is None:
+        raise invalid_link
+
+    expires_at = reset_token.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        db.delete(reset_token)
+        db.commit()
+        raise invalid_link
+
+    user = db.query(User).filter(User.id == reset_token.user_id).first()
+    if user is None:
+        db.delete(reset_token)
+        db.commit()
+        raise invalid_link
+
+    user.hashed_password = hash_password(reset_data.new_password)
+    db.query(AuthSession).filter(AuthSession.user_id == user.id).delete(
+        synchronize_session=False
+    )
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id
+    ).delete(synchronize_session=False)
+    db.commit()
+    _clear_refresh_cookie(response)
+    return MessageResponse(message="Your password has been reset. You can now sign in.")
 
 
 @router.get("/me", response_model=UserResponse)

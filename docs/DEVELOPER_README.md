@@ -20,6 +20,8 @@ and see dashboard summaries.
 
 - Account registration and password login with short-lived bearer JWTs and
   revocable, database-backed refresh sessions
+- Email-based password reset using expiring, one-time hashed tokens and SMTP
+  delivery; completing a reset revokes all refresh sessions
 - Multiple fields of study, study level/year, institution, and interests stored
   in the user's profile and editable after registration
 - A field-tagged starter course catalog with personalized ranking and
@@ -53,7 +55,7 @@ and see dashboard summaries.
 
 - Terraform or another IaC module to provision EC2/ECS, RDS, and S3
 - Cloud deployment/release workflow, domain, TLS, or managed secrets
-- Password reset, email verification, account deletion, or login rate limiting
+- Email verification, account deletion, or login and password-reset rate limiting
 - An administrator-managed or user-submitted course catalog; the current
   curated catalog is maintained in code and contains course suggestions, not
   study notes
@@ -85,6 +87,27 @@ and see dashboard summaries.
 | Prometheus + Grafana        | Local metrics and dashboards             | Makes API request metrics inspectable locally; compose them with the `observability` profile.                               |
 | Sentry SDK                  | Optional exception/performance reporting | Initializes only when `SENTRY_DSN` is configured and disables default PII collection.                                       |
 | boto3 / S3                  | Optional object storage                  | Allows attachments to live in S3 when a bucket and AWS credentials are configured.                                          |
+
+### Password reset email configuration
+
+Password reset links are sent by the backend through SMTP. Set these variables
+in the backend environment (or the root `.env` used by Docker Compose):
+
+| Variable | Purpose | Local default |
+| --- | --- | --- |
+| `FRONTEND_URL` | Public origin used to build reset links | `http://localhost:3000` |
+| `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` | Reset-link validity (1-1440 minutes) | `30` |
+| `SMTP_HOST` | SMTP server hostname | unset |
+| `SMTP_PORT` | SMTP server port; the app uses STARTTLS | `587` |
+| `SMTP_USERNAME` | SMTP authentication username | unset |
+| `SMTP_PASSWORD` | SMTP authentication password/API key | unset |
+| `SMTP_FROM_EMAIL` | Verified sender address | unset |
+
+For a local end-to-end test, configure a real SMTP sandbox/provider and use
+`FRONTEND_URL=http://localhost:3000`. In production, set `FRONTEND_URL` to the
+deployed HTTPS frontend URL and add the SMTP values as private backend hosting
+environment variables; never commit SMTP credentials. Without complete SMTP
+configuration, the request endpoint returns `503` and no reset email is sent.
 
 ## Architecture and repository map
 
@@ -463,8 +486,8 @@ equivalent and workload identity.
   a backend-for-frontend or carefully designed cookie flow; the current
   short-lived access token is still exposed to same-origin script compromise.
   Add CSRF protection if changing to cookie-authenticated API requests.
-- Implement password reset and email verification; rate-limit registration and
-  login, add abuse monitoring, and define account deletion/export behavior.
+- Add email verification; rate-limit registration, login, and password-reset
+  requests, add abuse monitoring, and define account deletion/export behavior.
 - Require HTTPS, set exact `CORS_ORIGINS`, add security headers/CSP, and put
   request/body limits and rate limits at the edge and API.
 - Decide how health and metrics endpoints are protected or network-restricted.
@@ -516,7 +539,7 @@ equivalent and workload identity.
 - The short-lived access token is in local storage; refresh sessions are
   revocable and stored as hashes, but the access-token storage remains exposed
   to same-origin script compromise.
-- No email verification, password recovery, rate limiting, or account deletion.
+- No email verification, authentication rate limiting, or account deletion.
 - Upload validation trusts declared MIME plus extension and has no malware scan.
 - Deleting a whole subject can leave orphaned bytes in local/S3 storage.
 - No automated PostgreSQL full-text, real S3, browser E2E, load, or recovery
