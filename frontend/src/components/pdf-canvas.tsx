@@ -22,7 +22,7 @@ export function PdfCanvas({
   const container = useRef<HTMLDivElement>(null);
   const [pageCount, setPageCount] = useState(0);
   const [page, setPage] = useState(initialPage);
-  const [pageDraft, setPageDraft] = useState(String(initialPage));
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
   const [error, setError] = useState("");
 
@@ -31,7 +31,7 @@ export function PdfCanvas({
       if (!pageCount || !Number.isFinite(target)) return;
       const nextPage = Math.min(pageCount, Math.max(1, Math.trunc(target)));
       setPage(nextPage);
-      setPageDraft(String(nextPage));
+      setPageDraft(null);
     },
     [pageCount],
   );
@@ -45,10 +45,6 @@ export function PdfCanvas({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    setPageDraft(String(page));
-  }, [page]);
 
   useEffect(() => {
     const handleArrowKeys = (event: KeyboardEvent) => {
@@ -73,8 +69,8 @@ export function PdfCanvas({
   }, [onPageChange, page]);
 
   function commitPageDraft() {
-    if (pageDraft.trim()) goToPage(Number(pageDraft));
-    else setPageDraft(String(page));
+    if (pageDraft?.trim()) goToPage(Number(pageDraft));
+    else setPageDraft(null);
   }
 
   return (
@@ -97,7 +93,7 @@ export function PdfCanvas({
               min={1}
               max={pageCount}
               step={1}
-              value={pageDraft}
+              value={pageDraft ?? String(page)}
               onChange={(event) => setPageDraft(event.target.value)}
               onBlur={commitPageDraft}
               onKeyDown={(event) => {

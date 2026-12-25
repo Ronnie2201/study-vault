@@ -1,26 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import { getPostAuthPath, useAuth } from "@/lib/auth";
 import { login } from "@/lib/api";
 
-export default function LoginPage() {
+function LoginPageContent() {
   const { ready, token, signIn } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const postAuthPath = getPostAuthPath(searchParams.get("next"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [postAuthPath, setPostAuthPath] = useState("/dashboard");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const destination = getPostAuthPath();
-    setPostAuthPath(destination);
-    if (ready && token) router.replace(destination);
-  }, [ready, token, router]);
+    if (ready && token) router.replace(postAuthPath);
+  }, [ready, token, router, postAuthPath]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,7 +28,7 @@ export default function LoginPage() {
     try {
       const result = await login(email, password);
       signIn(result.access_token);
-      router.replace(getPostAuthPath());
+      router.replace(postAuthPath);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to sign in.");
     } finally {
@@ -82,5 +81,21 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-sm text-muted">New here? <Link href={`/register?next=${encodeURIComponent(postAuthPath)}`} className="font-semibold text-forest">Create an account</Link></p>
       </section>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="auth-shell">
+          <section className="auth-card">
+            <p className="text-sm text-muted">Loading sign in...</p>
+          </section>
+        </main>
+      }
+    >
+      <LoginPageContent />
+    </Suspense>
   );
 }

@@ -20,8 +20,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const AUTH_STORAGE_KEY = "studyvault_token";
 const AUTH_CHANGE_EVENT = "studyvault-auth-change";
 
-export function getPostAuthPath() {
-  const nextPath = new URLSearchParams(window.location.search).get("next");
+export function getPostAuthPath(nextPath: string | null) {
   if (
     nextPath?.startsWith("/") &&
     !nextPath.startsWith("//") &&

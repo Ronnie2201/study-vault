@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StudyProfileFields } from "@/components/study-profile-fields";
 import type { StudyProfileFormValue } from "@/components/study-profile-fields";
@@ -17,14 +17,15 @@ const EMPTY_STUDY_PROFILE: StudyProfileFormValue = {
   interests: "",
 };
 
-export default function RegisterPage() {
+function RegisterPageContent() {
   const { ready, token, signIn } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const postAuthPath = getPostAuthPath(searchParams.get("next"));
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [postAuthPath, setPostAuthPath] = useState("/dashboard");
   const [studyProfile, setStudyProfile] = useState(EMPTY_STUDY_PROFILE);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,10 +35,8 @@ export default function RegisterPage() {
   });
 
   useEffect(() => {
-    const destination = getPostAuthPath();
-    setPostAuthPath(destination);
-    if (ready && token) router.replace(destination);
-  }, [ready, token, router]);
+    if (ready && token) router.replace(postAuthPath);
+  }, [ready, token, router, postAuthPath]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +60,7 @@ export default function RegisterPage() {
           .filter(Boolean),
       });
       signIn(result.access_token);
-      router.replace(getPostAuthPath());
+      router.replace(postAuthPath);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create account.");
     } finally {
@@ -131,5 +130,21 @@ export default function RegisterPage() {
         <p className="mt-6 text-center text-sm text-muted">Already have an account? <Link href={`/login?next=${encodeURIComponent(postAuthPath)}`} className="font-semibold text-forest">Sign in</Link></p>
       </section>
     </main>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="auth-shell">
+          <section className="auth-card">
+            <p className="text-sm text-muted">Loading registration...</p>
+          </section>
+        </main>
+      }
+    >
+      <RegisterPageContent />
+    </Suspense>
   );
 }
